@@ -85,7 +85,6 @@ fun M3IptvApp(viewModel: LiveViewModel) {
         Box(modifier = Modifier.fillMaxSize()) {
             when (val current = screen) {
             Screen.Home -> HomeScreen(
-                activePlaylist = activePlaylist,
                 catalogState = catalogState,
                 recentCount = recents.size,
                 onOpenPlaylists = { showPlaylists = true },

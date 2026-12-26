@@ -16,13 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
@@ -44,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kolstr.m3iptv.data.LiveCatalog
 import com.kolstr.m3iptv.data.LiveCategory
-import com.kolstr.m3iptv.data.Playlist
 import com.kolstr.m3iptv.ui.components.EmptyState
 import com.kolstr.m3iptv.ui.components.ErrorState
 import com.kolstr.m3iptv.ui.components.LoadingState
@@ -52,7 +49,6 @@ import com.kolstr.m3iptv.ui.components.SectionHeader
 
 @Composable
 fun HomeScreen(
-    activePlaylist: Playlist?,
     catalogState: CatalogState,
     recentCount: Int,
     onOpenPlaylists: () -> Unit,
@@ -64,7 +60,6 @@ fun HomeScreen(
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         HomeHeader(
-            activePlaylist = activePlaylist,
             onOpenPlaylists = onOpenPlaylists,
             onOpenSearch = onOpenSearch,
         )
@@ -103,76 +98,35 @@ fun HomeScreen(
 
 @Composable
 private fun HomeHeader(
-    activePlaylist: Playlist?,
     onOpenPlaylists: () -> Unit,
     onOpenSearch: () -> Unit,
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Live TV",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            FilledTonalIconButton(
-                onClick = onOpenPlaylists,
-                shape = CircleShape,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = "Playlists")
-            }
+        Text(
+            text = "Live TV",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalIconButton(
+            onClick = onOpenSearch,
+            shape = CircleShape,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = "Search channels")
         }
-        if (activePlaylist != null) {
-            Spacer(Modifier.height(2.dp))
-            Surface(
-                onClick = onOpenPlaylists,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.widthIn(max = 300.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.LiveTv, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = activePlaylist.name,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Surface(
-                onClick = onOpenSearch,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Search channels", style = MaterialTheme.typography.bodyLarge)
-                }
-            }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalIconButton(
+            onClick = onOpenPlaylists,
+            shape = CircleShape,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = "Playlists")
         }
     }
 }
