@@ -9,7 +9,8 @@ A Material 3 Expressive Android app for watching live TV from an [Xtream Codes](
 - **Bouquet channels with EPG** — each channel shows its logo, the current programme from the EPG and a live progress bar; EPG data is loaded lazily for visible rows
 - **Header search** — search every channel in the whole playlist right from the header, with diacritic- and punctuation-insensitive matching
 - **Fullscreen landscape player** built on Media3/ExoPlayer:
-  - HLS streams (`.m3u8`) with automatic fallback to MPEG-TS (`.ts`)
+  - HLS streams (`.m3u8`) with automatic fallback to MPEG-TS (`.ts`), including streams that redirect to a CDN
+  - MP2/AC3/EAC3/DTS audio decoded by the bundled Media3 FFmpeg extension when the device has no platform decoder
   - Swipe on the **left half** to adjust brightness, swipe on the **right half** to adjust volume, with an on-screen indicator
   - Tap to toggle controls, play/pause, channel name, current EPG programme with wavy progress and auto-hide
 - **Playlists** — add multiple Xtream Codes playlists (server URL, username, password), validate the credentials on connect, switch, edit, delete and pull-to-refresh; the channel list is cached locally so the app opens instantly and refreshes in the background when stale
@@ -19,7 +20,7 @@ A Material 3 Expressive Android app for watching live TV from an [Xtream Codes](
 ## Tech stack
 
 - Kotlin, Jetpack Compose, Material 3 Expressive (`androidx.compose.material3` 1.5)
-- Media3 1.11 (ExoPlayer, HLS, PlayerView)
+- Media3 1.9 (ExoPlayer, HLS, PlayerView) + Jellyfin FFmpeg audio decoder extension (MP2/AC3/EAC3/DTS)
 - OkHttp + kotlinx.serialization
 - DataStore Preferences
 - Coil 3 for channel logos

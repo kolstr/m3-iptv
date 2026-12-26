@@ -14,3 +14,9 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Media3 FFmpeg decoder extension (loaded reflectively by DefaultRenderersFactory)
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
