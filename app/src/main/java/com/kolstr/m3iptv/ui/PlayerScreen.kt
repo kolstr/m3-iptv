@@ -9,6 +9,8 @@ import android.media.AudioManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Window
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -91,6 +93,8 @@ import com.kolstr.m3iptv.data.RecentRef
 import com.kolstr.m3iptv.data.XtreamUrls
 import com.kolstr.m3iptv.data.timeRangeLabel
 import com.kolstr.m3iptv.ui.components.ChannelIcon
+import com.kolstr.m3iptv.util.LOCAL_NETWORK_PERMISSION
+import com.kolstr.m3iptv.util.hasLocalNetworkPermission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -126,6 +130,17 @@ fun PlayerScreen(
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
     var playlist by remember { mutableStateOf<Playlist?>(null) }
+    var localNetworkReady by remember { mutableStateOf(hasLocalNetworkPermission(context)) }
+    val localNetworkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* Proceed regardless; a blocked connection shows the retry card. */
+        localNetworkReady = true
+    }
+    LaunchedEffect(Unit) {
+        if (!localNetworkReady) {
+            localNetworkLauncher.launch(LOCAL_NETWORK_PERMISSION)
+        }
+    }
     LaunchedEffect(playlistId) {
         val loaded = app.container.playlistStore.getPlaylist(playlistId)
         if (loaded == null) onBack() else playlist = loaded
@@ -190,7 +205,8 @@ fun PlayerScreen(
         showHint = false
     }
 
-    LaunchedEffect(playlist, useHls, loadNonce) {
+    LaunchedEffect(playlist, useHls, loadNonce, localNetworkReady) {
+        if (!localNetworkReady) return@LaunchedEffect
         val current = playlist ?: return@LaunchedEffect
         val url = XtreamUrls.streamUrl(current, streamId, hls = useHls)
         playbackError = null

@@ -2,6 +2,8 @@
 
 package com.kolstr.m3iptv.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,10 +61,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kolstr.m3iptv.data.Playlist
 import com.kolstr.m3iptv.data.userMessage
+import com.kolstr.m3iptv.util.LOCAL_NETWORK_PERMISSION
+import com.kolstr.m3iptv.util.needsLocalNetworkPermission
 import kotlinx.coroutines.launch
 
 @Composable
@@ -247,6 +252,29 @@ fun PlaylistEditorSheet(
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val startSave: () -> Unit = {
+        scope.launch {
+            saving = true
+            error = null
+            val result = onSave(name, serverUrl, username, password)
+            saving = false
+            result
+                .onSuccess(onSaved)
+                .onFailure { error = it.userMessage() }
+        }
+    }
+    val localNetworkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startSave()
+        } else {
+            error = "Local network access is required to reach IPTV servers on your network. " +
+                "Allow it for M3 IPTV in Android settings."
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -352,14 +380,10 @@ fun PlaylistEditorSheet(
             Spacer(Modifier.height(20.dp))
             Button(
                 onClick = {
-                    scope.launch {
-                        saving = true
-                        error = null
-                        val result = onSave(name, serverUrl, username, password)
-                        saving = false
-                        result
-                            .onSuccess(onSaved)
-                            .onFailure { error = it.userMessage() }
+                    if (needsLocalNetworkPermission(context)) {
+                        localNetworkLauncher.launch(LOCAL_NETWORK_PERMISSION)
+                    } else {
+                        startSave()
                     }
                 },
                 enabled = !saving,

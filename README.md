@@ -64,4 +64,6 @@ Pushing a tag like `v1.0.0` additionally publishes the APK to a GitHub Release.
 - Live channels: `GET /player_api.php?…&action=get_live_streams`
 - EPG for a channel: `GET /player_api.php?…&action=get_short_epg&stream_id=…&limit=4` (titles/descriptions are base64-decoded; `start_timestamp`/`stop_timestamp` are used for progress)
 - Stream: `{server}/live/{username}/{password}/{stream_id}.m3u8`
+- Both HTTP and HTTPS servers are supported (including redirects between them).
 - Clear-text HTTP is enabled because many IPTV providers serve streams over plain HTTP.
+- On Android 17+ the app requests the `ACCESS_LOCAL_NETWORK` permission so playlists and streams hosted on your LAN (e.g. a local IPTV proxy) are reachable.

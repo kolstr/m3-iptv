@@ -1,6 +1,8 @@
 package com.kolstr.m3iptv.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,6 +29,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kolstr.m3iptv.PlayerActivity
 import com.kolstr.m3iptv.data.LiveChannel
 import com.kolstr.m3iptv.data.Playlist
+import com.kolstr.m3iptv.util.LOCAL_NETWORK_PERMISSION
+import com.kolstr.m3iptv.util.needsLocalNetworkPermission
 
 private data class PlaylistEditTarget(val playlist: Playlist?)
 
@@ -46,6 +50,15 @@ fun M3IptvApp(viewModel: LiveViewModel) {
     var showPlaylists by rememberSaveable { mutableStateOf(false) }
     var editingPlaylist by remember { mutableStateOf<PlaylistEditTarget?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val localNetworkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* Denial is handled when a connection attempt is made. */ }
+    LaunchedEffect(Unit) {
+        if (needsLocalNetworkPermission(context)) {
+            localNetworkLauncher.launch(LOCAL_NETWORK_PERMISSION)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
