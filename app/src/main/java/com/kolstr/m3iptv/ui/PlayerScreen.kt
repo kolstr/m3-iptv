@@ -87,10 +87,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kolstr.m3iptv.M3IptvApp
+import com.kolstr.m3iptv.data.CatalogIndex
 import com.kolstr.m3iptv.data.EpgProgram
+import com.kolstr.m3iptv.data.LiveChannel
 import com.kolstr.m3iptv.data.Playlist
 import com.kolstr.m3iptv.data.RecentRef
 import com.kolstr.m3iptv.data.XtreamUrls
+import com.kolstr.m3iptv.data.channelInDirection
 import com.kolstr.m3iptv.data.timeRangeLabel
 import com.kolstr.m3iptv.ui.components.ChannelIcon
 import com.kolstr.m3iptv.util.LOCAL_NETWORK_PERMISSION
@@ -113,6 +116,8 @@ private data class SwipeFeedback(
     val value: Float,
 )
 
+private enum class SwipeMode { None, Horizontal, Vertical }
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
@@ -120,6 +125,7 @@ fun PlayerScreen(
     streamId: Int,
     channelName: String,
     channelIcon: String?,
+    categoryId: String,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -175,9 +181,13 @@ fun PlayerScreen(
             }
     }
 
+    var currentStreamId by remember { mutableStateOf(streamId) }
+    var currentName by remember { mutableStateOf(channelName) }
+    var currentIcon by remember { mutableStateOf(channelIcon) }
+    var bouquetChannels by remember { mutableStateOf<List<LiveChannel>>(emptyList()) }
+
     var useHls by remember { mutableStateOf(true) }
     var loadNonce by remember { mutableIntStateOf(0) }
-    var recentRecorded by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
@@ -192,6 +202,30 @@ fun PlayerScreen(
         controlsVisible = !controlsVisible
         interaction++
     }
+    val zapHandler = rememberUpdatedState<(Int) -> Unit> { direction ->
+        val target = channelInDirection(bouquetChannels, currentStreamId, direction)
+        if (target != null) {
+            currentStreamId = target.streamId
+            currentName = target.name
+            currentIcon = target.icon
+            useHls = true
+            playbackError = null
+            controlsVisible = true
+            interaction++
+        }
+    }
+
+    LaunchedEffect(playlist, categoryId) {
+        val current = playlist ?: return@LaunchedEffect
+        if (categoryId.isEmpty()) return@LaunchedEffect
+        val catalog = app.container.liveRepository.cached(current.id)
+        bouquetChannels = catalog?.let { CatalogIndex(it).category(categoryId) }?.channels.orEmpty()
+    }
+
+    LaunchedEffect(playlist, currentStreamId) {
+        val current = playlist ?: return@LaunchedEffect
+        app.container.playlistStore.addRecent(RecentRef(current.id, currentStreamId))
+    }
 
     val now by produceState(initialValue = System.currentTimeMillis()) {
         while (true) {
@@ -205,19 +239,15 @@ fun PlayerScreen(
         showHint = false
     }
 
-    LaunchedEffect(playlist, useHls, loadNonce, localNetworkReady) {
+    LaunchedEffect(playlist, currentStreamId, useHls, loadNonce, localNetworkReady) {
         if (!localNetworkReady) return@LaunchedEffect
         val current = playlist ?: return@LaunchedEffect
-        val url = XtreamUrls.streamUrl(current, streamId, hls = useHls)
+        val url = XtreamUrls.streamUrl(current, currentStreamId, hls = useHls)
         playbackError = null
         isBuffering = true
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
         exo.playWhenReady = true
-        if (!recentRecorded) {
-            recentRecorded = true
-            app.container.playlistStore.addRecent(RecentRef(current.id, streamId))
-        }
     }
 
     val onPlaybackError = rememberUpdatedState<(PlaybackException) -> Unit> { _ ->
@@ -276,11 +306,12 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(playlist, streamId) {
+    LaunchedEffect(playlist, currentStreamId) {
         val current = playlist ?: return@LaunchedEffect
+        epg = null
         while (true) {
             epg = try {
-                app.container.epgRepository.currentProgram(current, streamId)
+                app.container.epgRepository.currentProgram(current, currentStreamId)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -320,66 +351,91 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Gesture surface: left half controls brightness, right half controls volume.
+        // Gesture surface: vertical swipes on the left half control brightness, vertical swipes on
+        // the right half control volume, horizontal swipes zap to the previous/next channel.
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .pointerInput(Unit) {
+                    val swipeThreshold = 64.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = true)
                         val window = activity?.window
                         val isBrightness = down.position.x < size.width / 2f
+                        val startX = down.position.x
                         val startY = down.position.y
                         val height = size.height.toFloat().coerceAtLeast(1f)
                         val startBrightness = if (window != null) readBrightness(window, context) else 0.5f
                         val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                         val startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-                        var dragging = false
+                        var mode = SwipeMode.None
 
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
-                                if (dragging) {
-                                    hideFeedbackJob.value?.cancel()
-                                    hideFeedbackJob.value = scope.launch {
-                                        delay(650)
-                                        feedback.value = null
+                                when (mode) {
+                                    SwipeMode.None -> if (!change.isConsumed) {
+                                        val onTap = toggleControls.value
+                                        onTap()
                                     }
-                                } else if (!change.isConsumed) {
-                                    val onTap = toggleControls.value
-                                    onTap()
+
+                                    SwipeMode.Horizontal -> {
+                                        val dx = change.position.x - startX
+                                        if (abs(dx) >= swipeThreshold) {
+                                            val onZap = zapHandler.value
+                                            onZap(if (dx < 0f) 1 else -1)
+                                        }
+                                    }
+
+                                    SwipeMode.Vertical -> {
+                                        hideFeedbackJob.value?.cancel()
+                                        hideFeedbackJob.value = scope.launch {
+                                            delay(650)
+                                            feedback.value = null
+                                        }
+                                    }
                                 }
                                 break
                             }
-                            if (!dragging && abs(change.position.y - startY) > viewConfiguration.touchSlop) {
-                                dragging = true
-                                hideFeedbackJob.value?.cancel()
-                            }
-                            if (dragging) {
-                                val delta = -(change.position.y - startY) / (height * 0.65f)
-                                val base = if (isBrightness) startBrightness else startVolume
-                                val value = (base + delta).coerceIn(0f, 1f)
-                                if (isBrightness) {
-                                    val brightness = value.coerceAtLeast(0.01f)
-                                    window?.let { w ->
-                                        val attributes = w.attributes
-                                        attributes.screenBrightness = brightness
-                                        w.attributes = attributes
-                                    }
-                                } else {
-                                    val target = (value * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                                    try {
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-                                    } catch (_: Exception) {
-                                        // Volume can be restricted by the system (e.g. Do Not Disturb).
-                                    }
+                            val dx = change.position.x - startX
+                            val dy = change.position.y - startY
+                            if (mode == SwipeMode.None) {
+                                if (abs(dx) > viewConfiguration.touchSlop || abs(dy) > viewConfiguration.touchSlop) {
+                                    mode = if (abs(dx) > abs(dy)) SwipeMode.Horizontal else SwipeMode.Vertical
+                                    if (mode == SwipeMode.Vertical) hideFeedbackJob.value?.cancel()
                                 }
-                                feedback.value = SwipeFeedback(
-                                    isBrightness = isBrightness,
-                                    value = if (isBrightness) value.coerceAtLeast(0.01f) else value,
-                                )
-                                change.consume()
+                            }
+                            when (mode) {
+                                SwipeMode.Horizontal -> change.consume()
+
+                                SwipeMode.Vertical -> {
+                                    val delta = -dy / (height * 0.65f)
+                                    val base = if (isBrightness) startBrightness else startVolume
+                                    val value = (base + delta).coerceIn(0f, 1f)
+                                    if (isBrightness) {
+                                        val brightness = value.coerceAtLeast(0.01f)
+                                        window?.let { w ->
+                                            val attributes = w.attributes
+                                            attributes.screenBrightness = brightness
+                                            w.attributes = attributes
+                                        }
+                                    } else {
+                                        val target = (value * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                        try {
+                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                                        } catch (_: Exception) {
+                                            // Volume can be restricted by the system (e.g. Do Not Disturb).
+                                        }
+                                    }
+                                    feedback.value = SwipeFeedback(
+                                        isBrightness = isBrightness,
+                                        value = if (isBrightness) value.coerceAtLeast(0.01f) else value,
+                                    )
+                                    change.consume()
+                                }
+
+                                SwipeMode.None -> Unit
                             }
                         }
                     }
@@ -419,8 +475,8 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             PlayerControls(
-                channelName = channelName,
-                channelIcon = channelIcon,
+                channelName = currentName,
+                channelIcon = currentIcon,
                 epg = epg,
                 now = now,
                 isPlaying = isPlaying,
@@ -623,8 +679,9 @@ private fun HintPill() {
         contentColor = Color.White.copy(alpha = 0.9f),
     ) {
         Text(
-            text = "Swipe left for brightness · Swipe right for volume",
+            text = "Swipe left/right to change channel\nSwipe up/down: left = brightness, right = volume",
             style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
         )
     }

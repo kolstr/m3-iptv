@@ -34,6 +34,7 @@ class PlayerActivity : ComponentActivity() {
         }
         val channelName = intent.getStringExtra(EXTRA_CHANNEL_NAME).orEmpty()
         val channelIcon = intent.getStringExtra(EXTRA_CHANNEL_ICON)
+        val categoryId = intent.getStringExtra(EXTRA_CATEGORY_ID).orEmpty()
 
         setContent {
             M3IptvTheme(darkTheme = true) {
@@ -42,6 +43,7 @@ class PlayerActivity : ComponentActivity() {
                     streamId = streamId,
                     channelName = channelName,
                     channelIcon = channelIcon,
+                    categoryId = categoryId,
                     onBack = { finish() },
                 )
             }
@@ -65,6 +67,7 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_STREAM_ID = "stream_id"
         private const val EXTRA_CHANNEL_NAME = "channel_name"
         private const val EXTRA_CHANNEL_ICON = "channel_icon"
+        private const val EXTRA_CATEGORY_ID = "category_id"
 
         fun intent(context: Context, playlistId: String, channel: LiveChannel): Intent =
             Intent(context, PlayerActivity::class.java)
@@ -72,5 +75,6 @@ class PlayerActivity : ComponentActivity() {
                 .putExtra(EXTRA_STREAM_ID, channel.streamId)
                 .putExtra(EXTRA_CHANNEL_NAME, channel.name)
                 .putExtra(EXTRA_CHANNEL_ICON, channel.icon)
+                .putExtra(EXTRA_CATEGORY_ID, channel.categoryId)
     }
 }

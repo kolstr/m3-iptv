@@ -11,7 +11,8 @@ A Material 3 Expressive Android app for watching live TV from an [Xtream Codes](
 - **Fullscreen player** built on Media3/ExoPlayer, starting in the current orientation and rotating with the device:
   - HLS streams (`.m3u8`) with automatic fallback to MPEG-TS (`.ts`), including streams that redirect to a CDN
   - MP2/AC3/EAC3/DTS audio decoded by the bundled Media3 FFmpeg extension when the device has no platform decoder
-  - Swipe on the **left half** to adjust brightness, swipe on the **right half** to adjust volume, with an on-screen indicator
+  - Swipe **left/right** to jump to the next/previous channel of the current bouquet
+  - Swipe **up/down** on the left half to adjust brightness, on the right half to adjust volume, with an on-screen indicator
   - Tap to toggle controls, play/pause, channel name, current EPG programme with wavy progress and auto-hide
 - **Playlists** — add multiple Xtream Codes playlists (server URL, username, password), validate the credentials on connect, switch, edit, delete and pull-to-refresh; the channel list is cached locally so the app opens instantly and refreshes in the background when stale
 - **Android Auto Backup** — playlists, the active playlist and the recently viewed list are backed up via Auto Backup (`backup_rules.xml` / `data_extraction_rules.xml`)

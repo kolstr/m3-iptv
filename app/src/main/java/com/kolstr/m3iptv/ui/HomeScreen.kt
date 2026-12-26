@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -159,13 +159,12 @@ private fun BouquetList(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
-        itemsIndexed(
+        items(
             items = catalog.categories,
-            key = { _, category -> "category-${category.id}" },
-        ) { index, category ->
+            key = { category -> "category-${category.id}" },
+        ) { category ->
             BouquetRow(
                 category = category,
-                colorIndex = index,
                 onClick = { onOpenBouquet(category.id) },
                 modifier = Modifier.animateItem(),
             )
@@ -237,17 +236,10 @@ private fun RecentlyViewedCard(
 @Composable
 private fun BouquetRow(
     category: LiveCategory,
-    colorIndex: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val palette = listOf(
-        scheme.primaryContainer to scheme.onPrimaryContainer,
-        scheme.secondaryContainer to scheme.onSecondaryContainer,
-        scheme.tertiaryContainer to scheme.onTertiaryContainer,
-    )
-    val (container, content) = palette[colorIndex % palette.size]
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -261,8 +253,8 @@ private fun BouquetRow(
         ) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
-                color = container,
-                contentColor = content,
+                color = scheme.secondaryContainer,
+                contentColor = scheme.onSecondaryContainer,
                 modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
