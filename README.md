@@ -13,7 +13,7 @@ A Material 3 Expressive Android app for watching live TV from an [Xtream Codes](
   - MP2/AC3/EAC3/DTS audio decoded by the bundled Media3 FFmpeg extension when the device has no platform decoder
   - Swipe **left/right** to jump to the next/previous channel of the current bouquet
   - Swipe **up/down** on the left half to adjust brightness, on the right half to adjust volume, with an on-screen indicator
-  - Tap to toggle controls, play/pause, channel name, current EPG programme with wavy progress and auto-hide
+  - Tap to toggle controls, play/pause, channel name, stream quality badge (`resolution@framerate`, e.g. `1080p@50fps`, `1080i@50fps`), current EPG programme with wavy progress and auto-hide
 - **Playlists** — add multiple Xtream Codes playlists (server URL, username, password), validate the credentials on connect, switch, edit, delete and pull-to-refresh; the channel list is cached locally so the app opens instantly and refreshes in the background when stale
 - **Android Auto Backup** — playlists, the active playlist and the recently viewed list are backed up via Auto Backup (`backup_rules.xml` / `data_extraction_rules.xml`)
 - **Material 3 Expressive** design: expressive theme and motion scheme, bold tonal bouquet cards, `LoadingIndicator`, wavy progress, `MaterialShapes` accents and dynamic colour
