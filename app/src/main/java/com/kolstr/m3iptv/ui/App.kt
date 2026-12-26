@@ -1,7 +1,6 @@
 package com.kolstr.m3iptv.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -12,6 +11,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,12 +64,13 @@ fun M3IptvApp(viewModel: LiveViewModel) {
         viewModel.back()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        when (val current = screen) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (val current = screen) {
             Screen.Home -> HomeScreen(
                 activePlaylist = activePlaylist,
                 catalogState = catalogState,
@@ -121,13 +122,14 @@ fun M3IptvApp(viewModel: LiveViewModel) {
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(12.dp),
-        )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(12.dp),
+            )
+        }
     }
 
     if (showPlaylists) {

@@ -17,17 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -92,7 +90,7 @@ fun HomeScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                BouquetGrid(
+                BouquetList(
                     catalog = catalogState.catalog,
                     recentCount = recentCount,
                     onOpenRecent = onOpenRecent,
@@ -118,6 +116,7 @@ private fun HomeHeader(
             Text(
                 text = "Live TV",
                 style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             FilledTonalIconButton(
@@ -153,8 +152,6 @@ private fun HomeHeader(
                     Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
             }
-        }
-        if (activePlaylist != null) {
             Spacer(Modifier.height(12.dp))
             Surface(
                 onClick = onOpenSearch,
@@ -181,40 +178,38 @@ private fun HomeHeader(
 }
 
 @Composable
-private fun BouquetGrid(
+private fun BouquetList(
     catalog: LiveCatalog,
     recentCount: Int,
     onOpenRecent: () -> Unit,
     onOpenBouquet: (String) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 150.dp),
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "recent", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "recent") {
             RecentlyViewedCard(
                 count = recentCount,
                 onClick = onOpenRecent,
                 modifier = Modifier.animateItem(),
             )
         }
-        item(key = "bouquets-header", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "bouquets-header") {
             SectionHeader(
                 title = "Bouquets",
                 subtitle = "${catalog.categories.size} bouquets · ${catalog.channelCount} channels",
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
         itemsIndexed(
             items = catalog.categories,
             key = { _, category -> "category-${category.id}" },
         ) { index, category ->
-            BouquetCard(
+            BouquetRow(
                 category = category,
                 colorIndex = index,
                 onClick = { onOpenBouquet(category.id) },
@@ -286,7 +281,7 @@ private fun RecentlyViewedCard(
 }
 
 @Composable
-private fun BouquetCard(
+private fun BouquetRow(
     category: LiveCategory,
     colorIndex: Int,
     onClick: () -> Unit,
@@ -297,38 +292,50 @@ private fun BouquetCard(
         scheme.primaryContainer to scheme.onPrimaryContainer,
         scheme.secondaryContainer to scheme.onSecondaryContainer,
         scheme.tertiaryContainer to scheme.onTertiaryContainer,
-        scheme.surfaceContainerHighest to scheme.onSurface,
     )
     val (container, content) = palette[colorIndex % palette.size]
-    Card(
+    Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(124.dp),
+        color = scheme.surfaceContainerLow,
+        contentColor = scheme.onSurface,
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = category.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.LiveTv, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = container,
+                contentColor = content,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.LiveTv, contentDescription = null, modifier = Modifier.size(24.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = "${category.channels.size} channels",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = content.copy(alpha = 0.8f),
+                    text = category.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (category.channels.size == 1) "1 channel" else "${category.channels.size} channels",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+            )
         }
     }
 }

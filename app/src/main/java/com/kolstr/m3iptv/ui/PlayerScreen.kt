@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
 import android.provider.Settings
+import android.util.Log
 import android.view.Window
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -77,7 +78,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kolstr.m3iptv.M3IptvApp
@@ -93,6 +96,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private const val TAG = "PlayerScreen"
+
+private const val STREAM_USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/120.0.0.0 Safari/537.36"
 
 private data class SwipeFeedback(
     val isBrightness: Boolean,
@@ -122,17 +131,27 @@ fun PlayerScreen(
     }
 
     val exo = remember {
-        ExoPlayer.Builder(context).build().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                true,
-            )
-            setHandleAudioBecomingNoisy(true)
-            playWhenReady = true
-        }
+        // Stream URLs on many Xtream panels redirect to a CDN and the HLS playlist contains
+        // relative segment paths. The manual redirect handling in DefaultHttpDataSource tracks the
+        // final URL, so relative segments are resolved against the CDN host instead of the
+        // original server.
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent(STREAM_USER_AGENT)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
+            .build()
+            .apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(),
+                    true,
+                )
+                setHandleAudioBecomingNoisy(true)
+                playWhenReady = true
+            }
     }
 
     var useHls by remember { mutableStateOf(true) }
@@ -198,6 +217,7 @@ fun PlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                Log.w(TAG, "Playback failed (${error.errorCodeName})", error)
                 onPlaybackError.value(error)
             }
         }
