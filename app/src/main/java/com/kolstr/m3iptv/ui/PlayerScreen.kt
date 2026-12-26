@@ -76,12 +76,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.Tracks
-import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -93,13 +90,11 @@ import com.kolstr.m3iptv.M3IptvApp
 import com.kolstr.m3iptv.data.CatalogIndex
 import com.kolstr.m3iptv.data.EpgProgram
 import com.kolstr.m3iptv.data.LiveChannel
-import com.kolstr.m3iptv.data.VideoStreamInfo
 import com.kolstr.m3iptv.data.Playlist
 import com.kolstr.m3iptv.data.RecentRef
 import com.kolstr.m3iptv.data.XtreamUrls
 import com.kolstr.m3iptv.data.channelInDirection
 import com.kolstr.m3iptv.data.timeRangeLabel
-import com.kolstr.m3iptv.data.videoStreamInfo
 import com.kolstr.m3iptv.ui.components.ChannelIcon
 import com.kolstr.m3iptv.util.LOCAL_NETWORK_PERMISSION
 import com.kolstr.m3iptv.util.hasLocalNetworkPermission
@@ -191,13 +186,6 @@ fun PlayerScreen(
     var currentIcon by remember { mutableStateOf(channelIcon) }
     var bouquetChannels by remember { mutableStateOf<List<LiveChannel>>(emptyList()) }
 
-    var videoFormat by remember { mutableStateOf<Format?>(null) }
-    var observedVideoSize by remember { mutableStateOf(VideoSize.UNKNOWN) }
-    val streamInfo: VideoStreamInfo? = remember(videoFormat, observedVideoSize) {
-        videoStreamInfo(observedVideoSize.width, observedVideoSize.height, videoFormat)
-            ?: videoFormat?.let { videoStreamInfo(it.width, it.height, it) }
-    }
-
     var useHls by remember { mutableStateOf(true) }
     var loadNonce by remember { mutableIntStateOf(0) }
     var playbackError by remember { mutableStateOf<String?>(null) }
@@ -257,8 +245,6 @@ fun PlayerScreen(
         val url = XtreamUrls.streamUrl(current, currentStreamId, hls = useHls)
         playbackError = null
         isBuffering = true
-        videoFormat = null
-        observedVideoSize = VideoSize.UNKNOWN
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
         exo.playWhenReady = true
@@ -285,24 +271,6 @@ fun PlayerScreen(
             override fun onPlayerError(error: PlaybackException) {
                 Log.w(TAG, "Playback failed (${error.errorCodeName})", error)
                 onPlaybackError.value(error)
-            }
-
-            override fun onTracksChanged(tracks: Tracks) {
-                var selected: Format? = null
-                for (group in tracks.groups) {
-                    if (group.type != C.TRACK_TYPE_VIDEO) continue
-                    for (index in 0 until group.length) {
-                        if (group.isTrackSelected(index)) {
-                            selected = group.getTrackFormat(index)
-                            break
-                        }
-                    }
-                }
-                videoFormat = selected
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                observedVideoSize = videoSize
             }
         }
     }
@@ -509,7 +477,6 @@ fun PlayerScreen(
             PlayerControls(
                 channelName = currentName,
                 channelIcon = currentIcon,
-                streamLabel = streamInfo?.label.orEmpty(),
                 epg = epg,
                 now = now,
                 isPlaying = isPlaying,
@@ -539,7 +506,6 @@ fun PlayerScreen(
 private fun PlayerControls(
     channelName: String,
     channelIcon: String?,
-    streamLabel: String,
     epg: EpgProgram?,
     now: Long,
     isPlaying: Boolean,
@@ -592,10 +558,6 @@ private fun PlayerControls(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                if (streamLabel.isNotEmpty()) {
-                    StreamInfoBadge(streamLabel)
-                    Spacer(Modifier.width(6.dp))
-                }
                 LiveBadge()
             }
             if (epg != null) {
@@ -684,22 +646,6 @@ private fun SwipeFeedbackOverlay(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun StreamInfoBadge(label: String) {
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = 0.18f),
-        contentColor = Color.White,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        )
     }
 }
 
