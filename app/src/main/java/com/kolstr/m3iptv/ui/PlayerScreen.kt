@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Pause
@@ -89,8 +90,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kolstr.m3iptv.M3IptvApp
-import com.kolstr.m3iptv.data.CatalogIndex
 import com.kolstr.m3iptv.data.EpgProgram
+import com.kolstr.m3iptv.data.LiveCatalog
 import com.kolstr.m3iptv.data.LiveChannel
 import com.kolstr.m3iptv.data.Playlist
 import com.kolstr.m3iptv.data.RecentRef
@@ -187,7 +188,12 @@ fun PlayerScreen(
     var currentStreamId by remember { mutableStateOf(streamId) }
     var currentName by remember { mutableStateOf(channelName) }
     var currentIcon by remember { mutableStateOf(channelIcon) }
-    var bouquetChannels by remember { mutableStateOf<List<LiveChannel>>(emptyList()) }
+    var currentCategoryId by remember { mutableStateOf(categoryId) }
+    var catalog by remember { mutableStateOf<LiveCatalog?>(null) }
+    var showChannelPicker by remember { mutableStateOf(false) }
+    val bouquetChannels = remember(catalog, currentCategoryId) {
+        catalog?.categories?.firstOrNull { it.id == currentCategoryId }?.channels.orEmpty()
+    }
 
     var useHls by remember { mutableStateOf(true) }
     var loadNonce by remember { mutableIntStateOf(0) }
@@ -218,11 +224,23 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(playlist, categoryId) {
+    LaunchedEffect(playlist) {
         val current = playlist ?: return@LaunchedEffect
-        if (categoryId.isEmpty()) return@LaunchedEffect
-        val catalog = app.container.liveRepository.cached(current.id)
-        bouquetChannels = catalog?.let { CatalogIndex(it).category(categoryId) }?.channels.orEmpty()
+        catalog = app.container.liveRepository.cached(current.id)
+    }
+
+    val switchChannel: (LiveChannel) -> Unit = { target ->
+        if (target.categoryId.isNotEmpty() && target.categoryId != currentCategoryId) {
+            currentCategoryId = target.categoryId
+        }
+        currentStreamId = target.streamId
+        currentName = target.name
+        currentIcon = target.icon
+        useHls = true
+        playbackError = null
+        controlsVisible = true
+        interaction++
+        showChannelPicker = false
     }
 
     LaunchedEffect(playlist, currentStreamId) {
@@ -324,8 +342,8 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(controlsVisible, isPlaying, isBuffering, playbackError, interaction) {
-        if (controlsVisible && isPlaying && playbackError == null) {
+    LaunchedEffect(controlsVisible, isPlaying, isBuffering, playbackError, interaction, showChannelPicker) {
+        if (!showChannelPicker && controlsVisible && isPlaying && playbackError == null) {
             delay(4500)
             controlsVisible = false
         }
@@ -486,6 +504,11 @@ fun PlayerScreen(
                 showPlayPause = error == null && !isBuffering,
                 atBottom = isPortrait,
                 onBack = onBack,
+                onOpenChannels = {
+                    controlsVisible = true
+                    interaction++
+                    showChannelPicker = true
+                },
                 onTogglePlay = {
                     if (exo.isPlaying) exo.pause() else exo.play()
                     interaction++
@@ -507,6 +530,16 @@ fun PlayerScreen(
             HintPill()
         }
     }
+
+    if (showChannelPicker) {
+        ChannelPickerSheet(
+            categories = catalog?.categories.orEmpty(),
+            initialCategoryId = currentCategoryId,
+            currentStreamId = currentStreamId,
+            onDismiss = { showChannelPicker = false },
+            onSelectChannel = switchChannel,
+        )
+    }
 }
 
 @Composable
@@ -519,6 +552,7 @@ private fun PlayerControls(
     showPlayPause: Boolean,
     atBottom: Boolean,
     onBack: () -> Unit,
+    onOpenChannels: () -> Unit,
     onTogglePlay: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -571,7 +605,15 @@ private fun PlayerControls(
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(4.dp))
+                IconButton(onClick = onOpenChannels) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                        contentDescription = "Browse channels",
+                        tint = Color.White,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
                 LiveBadge()
             }
             if (epg != null) {
