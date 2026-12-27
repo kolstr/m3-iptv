@@ -4,6 +4,7 @@ package com.kolstr.m3iptv.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.content.ContextWrapper
 import android.media.AudioManager
 import android.provider.Settings
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -129,6 +131,7 @@ fun PlayerScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     val activity = remember(context) { context.findActivity() }
     val app = remember(context) { context.applicationContext as M3IptvApp }
     val scope = rememberCoroutineScope()
@@ -481,6 +484,7 @@ fun PlayerScreen(
                 now = now,
                 isPlaying = isPlaying,
                 showPlayPause = error == null && !isBuffering,
+                atBottom = isPortrait,
                 onBack = onBack,
                 onTogglePlay = {
                     if (exo.isPlaying) exo.pause() else exo.play()
@@ -494,8 +498,11 @@ fun PlayerScreen(
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 28.dp),
+                .align(if (isPortrait) Alignment.TopCenter else Alignment.BottomCenter)
+                .padding(
+                    top = if (isPortrait) 28.dp else 0.dp,
+                    bottom = if (isPortrait) 0.dp else 28.dp,
+                ),
         ) {
             HintPill()
         }
@@ -510,20 +517,27 @@ private fun PlayerControls(
     now: Long,
     isPlaying: Boolean,
     showPlayPause: Boolean,
+    atBottom: Boolean,
     onBack: () -> Unit,
     onTogglePlay: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
+        val gradient = if (atBottom) {
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))
+        } else {
+            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
+        }
         Column(
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(if (atBottom) Alignment.BottomCenter else Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
-                    ),
-                )
-                .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 28.dp),
+                .background(gradient)
+                .padding(
+                    start = 8.dp,
+                    end = 12.dp,
+                    top = if (atBottom) 28.dp else 8.dp,
+                    bottom = if (atBottom) 8.dp else 28.dp,
+                ),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
