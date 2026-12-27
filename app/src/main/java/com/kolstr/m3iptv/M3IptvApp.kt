@@ -5,6 +5,7 @@ import com.kolstr.m3iptv.data.EpgRepository
 import com.kolstr.m3iptv.data.LiveRepository
 import com.kolstr.m3iptv.data.PlaylistStore
 import com.kolstr.m3iptv.data.XtreamApi
+import com.kolstr.m3iptv.playback.PlaybackController
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -31,4 +32,5 @@ class AppContainer(context: Application) {
     val playlistStore = PlaylistStore(context)
     val liveRepository = LiveRepository(context, xtreamApi, json)
     val epgRepository = EpgRepository(xtreamApi)
+    val playbackController = PlaybackController(context, playlistStore, liveRepository, epgRepository)
 }

@@ -1,0 +1,795 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package com.kolstr.m3iptv.ui
+
+import android.content.Context
+import android.media.AudioManager
+import android.provider.Settings
+import android.view.Window
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.kolstr.m3iptv.data.EpgProgram
+import com.kolstr.m3iptv.data.timeRangeLabel
+import com.kolstr.m3iptv.playback.PlaybackController
+import com.kolstr.m3iptv.playback.PlaybackState
+import com.kolstr.m3iptv.ui.components.ChannelIcon
+import com.kolstr.m3iptv.util.findActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private data class SwipeFeedback(
+    val isBrightness: Boolean,
+    val value: Float,
+)
+
+private enum class SwipeMode { None, Horizontal, Vertical }
+
+/**
+ * Shared player surface. In portrait it is embedded on top of the channel list without gesture
+ * controls; in landscape it fills the screen and adds brightness/volume/zapping gestures and
+ * immersive controls.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun PlayerPane(
+    controller: PlaybackController,
+    state: PlaybackState,
+    fullscreen: Boolean,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val channel = state.channel ?: return
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val scope = rememberCoroutineScope()
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interaction by remember { mutableIntStateOf(0) }
+    var hintShown by remember { mutableStateOf(false) }
+    var showHint by remember { mutableStateOf(false) }
+
+    val feedback = remember { mutableStateOf<SwipeFeedback?>(null) }
+    val hideFeedbackJob = remember { mutableStateOf<Job?>(null) }
+
+    val onTap = rememberUpdatedState<() -> Unit> {
+        controlsVisible = !controlsVisible
+        interaction++
+    }
+    val onTogglePlay = rememberUpdatedState<() -> Unit> {
+        controller.togglePlayPause()
+        controlsVisible = true
+        interaction++
+    }
+    val onZap = rememberUpdatedState<(Int) -> Unit> { direction ->
+        controller.zap(direction)
+        controlsVisible = true
+        interaction++
+    }
+
+    val now by produceState(initialValue = System.currentTimeMillis()) {
+        while (true) {
+            delay(15_000)
+            value = System.currentTimeMillis()
+        }
+    }
+
+    LaunchedEffect(channel.streamId) {
+        controlsVisible = true
+        interaction++
+    }
+
+    LaunchedEffect(controlsVisible, state.isPlaying, state.isBuffering, state.error, interaction) {
+        if (controlsVisible && state.isPlaying && state.error == null) {
+            delay(if (fullscreen) 4500 else 3000)
+            controlsVisible = false
+        }
+    }
+
+    LaunchedEffect(state.error) {
+        if (state.error != null) {
+            controlsVisible = true
+            interaction++
+        }
+    }
+
+    LaunchedEffect(fullscreen) {
+        if (fullscreen && !hintShown) {
+            hintShown = true
+            showHint = true
+            delay(6000)
+            showHint = false
+        }
+    }
+
+    Box(modifier) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                    player = controller.player
+                }
+            },
+            update = { view ->
+                if (view.player !== controller.player) view.player = controller.player
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        val error = state.error
+
+        if (fullscreen) {
+            FullscreenOverlays(
+                controller = controller,
+                state = state,
+                channelName = channel.name,
+                channelIcon = channel.icon,
+                epg = state.epg,
+                now = now,
+                controlsVisible = controlsVisible,
+                showHint = showHint,
+                feedbackState = feedback,
+                activityWindow = activity?.window,
+                audioManager = audioManager,
+                hideFeedbackJob = hideFeedbackJob,
+                scope = scope,
+                onTap = { onTap.value() },
+                onTogglePlay = { onTogglePlay.value() },
+                onZap = { onZap.value(it) },
+                onExit = onExit,
+                interaction = { interaction++ },
+            )
+        } else {
+            EmbeddedOverlays(
+                controller = controller,
+                state = state,
+                channelName = channel.name,
+                epg = state.epg,
+                controlsVisible = controlsVisible,
+                onTap = { onTap.value() },
+                onTogglePlay = { onTogglePlay.value() },
+                onExit = onExit,
+                interaction = { interaction++ },
+            )
+        }
+
+        if (error != null) {
+            if (fullscreen) {
+                PlaybackErrorCard(
+                    message = error,
+                    onRetry = {
+                        controller.retry()
+                        controlsVisible = true
+                        interaction++
+                    },
+                    onBack = onExit,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            } else {
+                EmbeddedErrorCard(
+                    message = error,
+                    onRetry = {
+                        controller.retry()
+                        controlsVisible = true
+                        interaction++
+                    },
+                    onExit = onExit,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.FullscreenOverlays(
+    controller: PlaybackController,
+    state: PlaybackState,
+    channelName: String,
+    channelIcon: String?,
+    epg: EpgProgram?,
+    now: Long,
+    controlsVisible: Boolean,
+    showHint: Boolean,
+    feedbackState: MutableState<SwipeFeedback?>,
+    activityWindow: Window?,
+    audioManager: AudioManager,
+    hideFeedbackJob: MutableState<Job?>,
+    scope: CoroutineScope,
+    onTap: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onZap: (Int) -> Unit,
+    onExit: () -> Unit,
+    interaction: () -> Unit,
+) {
+    val context = LocalContext.current
+    val swipeThreshold = with(LocalDensity.current) { 64.dp.toPx() }
+
+    // Vertical swipes on the left half control brightness, on the right half volume.
+    // Horizontal swipes zap to the previous/next channel.
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    val isBrightness = down.position.x < size.width / 2f
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    val height = size.height.toFloat().coerceAtLeast(1f)
+                    val startBrightness = if (activityWindow != null) readBrightness(activityWindow, context) else 0.5f
+                    val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                    var mode = SwipeMode.None
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            when (mode) {
+                                SwipeMode.None -> if (!change.isConsumed) onTap()
+
+                                SwipeMode.Horizontal -> {
+                                    val dx = change.position.x - startX
+                                    if (abs(dx) >= swipeThreshold) onZap(if (dx < 0f) 1 else -1)
+                                }
+
+                                SwipeMode.Vertical -> {
+                                    hideFeedbackJob.value?.cancel()
+                                    hideFeedbackJob.value = scope.launch {
+                                        delay(650)
+                                        feedbackState.value = null
+                                    }
+                                }
+                            }
+                            break
+                        }
+                        val dx = change.position.x - startX
+                        val dy = change.position.y - startY
+                        if (mode == SwipeMode.None) {
+                            if (abs(dx) > viewConfiguration.touchSlop || abs(dy) > viewConfiguration.touchSlop) {
+                                mode = if (abs(dx) > abs(dy)) SwipeMode.Horizontal else SwipeMode.Vertical
+                            }
+                        }
+                        when (mode) {
+                            SwipeMode.Horizontal -> change.consume()
+
+                            SwipeMode.Vertical -> {
+                                val delta = -dy / (height * 0.65f)
+                                val base = if (isBrightness) startBrightness else startVolume
+                                val value = (base + delta).coerceIn(0f, 1f)
+                                if (isBrightness) {
+                                    val brightness = value.coerceAtLeast(0.01f)
+                                    activityWindow?.let { w ->
+                                        val attributes = w.attributes
+                                        attributes.screenBrightness = brightness
+                                        w.attributes = attributes
+                                    }
+                                } else {
+                                    val target = (value * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                    try {
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                                    } catch (_: Exception) {
+                                        // Volume can be restricted by the system (e.g. Do Not Disturb).
+                                    }
+                                }
+                                feedbackState.value = SwipeFeedback(
+                                    isBrightness = isBrightness,
+                                    value = if (isBrightness) value.coerceAtLeast(0.01f) else value,
+                                )
+                                change.consume()
+                            }
+
+                            SwipeMode.None -> Unit
+                        }
+                    }
+                }
+            },
+    )
+
+    SwipeFeedbackOverlay(
+        feedback = feedbackState.value,
+        modifier = Modifier.align(Alignment.Center),
+    )
+
+    if (state.isBuffering && state.error == null) {
+        LoadingIndicator(
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(64.dp),
+        )
+    }
+
+    AnimatedVisibility(
+        visible = controlsVisible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        PlayerControls(
+            channelName = channelName,
+            channelIcon = channelIcon,
+            epg = epg,
+            now = now,
+            isPlaying = state.isPlaying,
+            showPlayPause = state.error == null && !state.isBuffering,
+            onBack = onExit,
+            onTogglePlay = onTogglePlay,
+        )
+    }
+
+    AnimatedVisibility(
+        visible = showHint && controlsVisible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 28.dp),
+    ) {
+        HintPill()
+    }
+}
+
+@Composable
+private fun BoxScope.EmbeddedOverlays(
+    controller: PlaybackController,
+    state: PlaybackState,
+    channelName: String,
+    epg: EpgProgram?,
+    controlsVisible: Boolean,
+    onTap: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onExit: () -> Unit,
+    interaction: () -> Unit,
+) {
+    if (state.error == null) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { onTap() })
+                },
+        )
+    }
+
+    if (state.error == null && state.isBuffering) {
+        LoadingIndicator(
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(40.dp),
+        )
+    }
+
+    val showControls = (controlsVisible || !state.isPlaying) && state.error == null
+    AnimatedVisibility(
+        visible = showControls,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (!state.isBuffering) {
+                Surface(
+                    onClick = onTogglePlay,
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.5f),
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                        ),
+                    )
+                    .padding(start = 12.dp, end = 4.dp, top = 18.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = channelName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (epg != null) {
+                        Text(
+                            text = epg.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                LiveBadge()
+                IconButton(onClick = onExit) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Stop playback",
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerControls(
+    channelName: String,
+    channelIcon: String?,
+    epg: EpgProgram?,
+    now: Long,
+    isPlaying: Boolean,
+    showPlayPause: Boolean,
+    onBack: () -> Unit,
+    onTogglePlay: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
+                    ),
+                )
+                .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 28.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                    )
+                }
+                ChannelIcon(
+                    iconUrl = channelIcon,
+                    modifier = Modifier.size(40.dp),
+                    shape = MaterialTheme.shapes.small,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = channelName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (epg != null) {
+                        Text(
+                            text = "${epg.title} · ${epg.timeRangeLabel()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                LiveBadge()
+            }
+            if (epg != null) {
+                LinearWavyProgressIndicator(
+                    progress = { epg.progressAt(now) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 52.dp, end = 8.dp, top = 6.dp)
+                        .height(14.dp),
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.28f),
+                )
+            }
+        }
+
+        if (showPlayPause) {
+            Surface(
+                onClick = onTogglePlay,
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.45f),
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(72.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwipeFeedbackOverlay(
+    feedback: SwipeFeedback?,
+    modifier: Modifier = Modifier,
+) {
+    var lastFeedback by remember { mutableStateOf<SwipeFeedback?>(null) }
+    LaunchedEffect(feedback) {
+        if (feedback != null) lastFeedback = feedback
+    }
+    AnimatedVisibility(
+        visible = feedback != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        val current = lastFeedback ?: return@AnimatedVisibility
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = Color.Black.copy(alpha = 0.72f),
+            contentColor = Color.White,
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(190.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = if (current.isBrightness) Icons.Rounded.BrightnessHigh else Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { current.value.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp),
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.25f),
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "${(current.value.coerceIn(0f, 1f) * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmbeddedErrorCard(
+    message: String,
+    onRetry: () -> Unit,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Can't play this channel",
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onExit) {
+                    Text("Close", color = Color.White)
+                }
+                Button(onClick = onRetry, shape = CircleShape) {
+                    Text("Retry")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveBadge() {
+    Surface(
+        shape = CircleShape,
+        color = Color(0xFFD32F2F),
+        contentColor = Color.White,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(6.dp).background(Color.White, CircleShape))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "LIVE",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HintPill() {
+    Surface(
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.55f),
+        contentColor = Color.White.copy(alpha = 0.9f),
+    ) {
+        Text(
+            text = "Swipe left/right to change channel\nSwipe up/down: left = brightness, right = volume",
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+        )
+    }
+}
+
+@Composable
+private fun PlaybackErrorCard(
+    message: String,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = Color.Black.copy(alpha = 0.78f),
+        contentColor = Color.White,
+        modifier = modifier.padding(24.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 380.dp)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Can't play this channel",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = onBack) {
+                    Text("Back", color = Color.White)
+                }
+                Button(onClick = onRetry, shape = CircleShape) {
+                    Text("Retry")
+                }
+            }
+        }
+    }
+}
+
+private fun readBrightness(window: Window, context: android.content.Context): Float {
+    val current = window.attributes.screenBrightness
+    if (current >= 0f) return current.coerceIn(0f, 1f)
+    val system = runCatching {
+        Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+    }.getOrDefault(128)
+    return (system / 255f).coerceIn(0.01f, 1f)
+}

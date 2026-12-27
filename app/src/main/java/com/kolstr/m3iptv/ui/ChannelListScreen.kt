@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -19,6 +20,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kolstr.m3iptv.data.LiveChannel
 import com.kolstr.m3iptv.ui.components.ChannelRow
@@ -40,6 +42,7 @@ fun ChannelListScreen(
     onOpenSearch: () -> Unit,
     onPlay: (LiveChannel) -> Unit,
     onVisibleChannels: (List<Int>) -> Unit,
+    topInset: Dp = 0.dp,
 ) {
     val listState = rememberLazyListState()
     val now by produceState(initialValue = System.currentTimeMillis()) {
@@ -49,7 +52,7 @@ fun ChannelListScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = topInset)) {
         ScreenHeader(title = title, onBack = onBack, onSearch = onOpenSearch)
         if (channels.isEmpty()) {
             EmptyState(icon = emptyIcon, title = emptyTitle, message = emptyMessage)
