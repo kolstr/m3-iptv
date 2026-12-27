@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kolstr.m3iptv.data.LiveChannel
 import com.kolstr.m3iptv.data.SearchResult
@@ -58,7 +57,6 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
     onPlay: (LiveChannel) -> Unit,
-    topInset: Dp = 0.dp,
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -69,7 +67,7 @@ fun SearchScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = topInset)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
